@@ -607,13 +607,21 @@ function branchName(id) {
    ========================================================= */
 
 
+/* =========================================================
+   POPULATE BRANCHES
+   Supports existing dropdowns + multi-branch creation
+   ========================================================= */
+
 function populateBranches() {
+
     const selected = state.currentBranchId;
 
     const buildOptions = () =>
         `<option value="">Select branch</option>` +
         state.branches.map(branch => {
+
             const id = branchIdOf(branch);
+
             const name =
                 branch.branchName ||
                 branch.BranchName ||
@@ -625,6 +633,7 @@ function populateBranches() {
                     ${esc(name)}
                 </option>
             `;
+
         }).join("");
 
     const filter = $("branchFilter");
@@ -638,6 +647,173 @@ function populateBranches() {
     if (modal) {
         modal.innerHTML = buildOptions();
     }
+
+    renderMultiBranchOptions();
+}
+
+
+/* =========================================================
+   MULTI-BRANCH SELECTION
+   ========================================================= */
+
+function renderMultiBranchOptions() {
+
+    const container = $("multiBranchList");
+
+    if (!container) {
+        return;
+    }
+
+    if (!Array.isArray(state.branches) || !state.branches.length) {
+
+        container.innerHTML = `
+            <div class="empty-state">
+                <p>No branches are available.</p>
+            </div>
+        `;
+
+        updateCreateBranchSelection();
+
+        return;
+    }
+
+    container.innerHTML = state.branches.map(branch => {
+
+        const id = branchIdOf(branch);
+
+        const name =
+            branch.branchName ||
+            branch.BranchName ||
+            branch.Name ||
+            id;
+
+        // Preselect the branch currently shown in the dashboard.
+        const checked =
+            id &&
+            id === String(state.currentBranchId);
+
+        return `
+            <label class="branch-option">
+                <input
+                    type="checkbox"
+                    class="create-branch-checkbox"
+                    data-branch-id="${esc(id)}"
+                    ${checked ? "checked" : ""}
+                >
+                <span>${esc(name)}</span>
+            </label>
+        `;
+
+    }).join("");
+
+    updateCreateBranchSelection();
+}
+
+
+/* =========================================================
+   GET SELECTED CREATE BRANCHES
+   ========================================================= */
+
+function getSelectedCreateBranchIds() {
+
+    return Array.from(
+        document.querySelectorAll(
+            ".create-branch-checkbox:checked"
+        )
+    )
+        .map(input =>
+            String(input.dataset.branchId || "").trim()
+        )
+        .filter(Boolean);
+}
+
+
+/* =========================================================
+   UPDATE BRANCH SELECTION + PRICE OVERRIDES
+   ========================================================= */
+
+function updateCreateBranchSelection() {
+
+    const selectedBranchIds =
+        getSelectedCreateBranchIds();
+
+    const count = $("selectedBranchCount");
+    const pricingField = $("branchPricingField");
+    const pricingList = $("branchPricingList");
+
+    if (count) {
+
+        count.textContent =
+            `${selectedBranchIds.length} selected`;
+
+    }
+
+    if (!pricingField || !pricingList) {
+        return;
+    }
+
+    if (!selectedBranchIds.length) {
+
+        pricingField.hidden = true;
+        pricingList.innerHTML = "";
+
+        return;
+    }
+
+    /*
+       Preserve prices already typed by the user
+       when the branch selection changes.
+    */
+
+    const existingPrices = {};
+
+    pricingList
+        .querySelectorAll("[data-branch-price]")
+        .forEach(input => {
+
+            existingPrices[input.dataset.branchPrice] =
+                input.value;
+
+        });
+
+    pricingField.hidden = false;
+
+    const currency =
+        String(state.currency || "AED").trim().toUpperCase();
+
+    pricingList.innerHTML = selectedBranchIds.map(branchId => {
+
+        const existingPrice =
+            existingPrices[branchId] ?? "";
+
+        return `
+            <div class="branch-price-row">
+
+                <span class="branch-price-name">
+                    ${esc(branchName(branchId))}
+                </span>
+
+                <div class="branch-price-input">
+
+                    <span>${esc(currency)}</span>
+
+                    <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        placeholder="Default price"
+                        value="${esc(existingPrice)}"
+                        data-branch-price="${esc(branchId)}"
+                        aria-label="Price for ${esc(branchName(branchId))}"
+                    >
+
+                </div>
+
+            </div>
+        `;
+
+    }).join("");
+
 }
 
 
@@ -1287,56 +1463,70 @@ async function loadMenu() {
 
 /* =========================================================
    OPEN ADD / EDIT MODAL
+   Create = Multiple branches
+   Edit = Existing single branch
    ========================================================= */
 
-function openModal(
-    item = null
-) {
+function openModal(item = null) {
 
-    state.editing =
-        item;
+    state.editing = item;
 
-    const modal =
-        $("menuItemModal");
+    const modal = $("menuItemModal");
 
     if (!modal) {
         return;
     }
 
-    modal.hidden =
-        false;
+    const editBranchField = $("editBranchField");
+    const createBranchField = $("createBranchField");
+    const branchPricingField = $("branchPricingField");
+    const modalBranch = $("modalBranch");
 
-    document.body.classList.add(
-        "modal-open"
-    );
+    const isEditing = Boolean(item);
 
-    $("modalError").hidden =
-        true;
+    modal.hidden = false;
+
+    document.body.classList.add("modal-open");
+
+    $("modalError").hidden = true;
+
+    if ($("branchSelectionError")) {
+        $("branchSelectionError").hidden = true;
+    }
 
     $("modalTitle").textContent =
-        item
-            ? "Edit Menu Item"
-            : "Add Menu Item";
+        isEditing ? "Edit Menu Item" : "Add Menu Item";
 
     $("modalEyebrow").textContent =
-        item
-            ? "UPDATE MENU ITEM"
-            : "CREATE MENU ITEM";
+        isEditing ? "UPDATE MENU ITEM" : "CREATE MENU ITEM";
 
     $("modalSubtitle").textContent =
-        item
+        isEditing
             ? "Keep pricing, descriptions and availability accurate for customers."
-            : "Create a new item and publish it to the selected branch.";
+            : "Create one menu item and assign it to multiple branches.";
 
     $("saveButtonText").textContent =
-        item
-            ? "Save Changes"
-            : "Create Item";
+        isEditing ? "Save Changes" : "Create Item";
+
+    // Preserve existing edit behaviour.
+    if (editBranchField) {
+        editBranchField.hidden = !isEditing;
+    }
+
+    if (createBranchField) {
+        createBranchField.hidden = isEditing;
+    }
+
+    if (modalBranch) {
+        modalBranch.required = isEditing;
+    }
+
+    if (branchPricingField) {
+        branchPricingField.hidden = true;
+    }
 
     $("itemId").value =
-        item
-            ? itemIdOf(item)
-            : "";
+        isEditing ? itemIdOf(item) : "";
 
     $("itemName").value =
         item?.ItemName || "";
@@ -1351,34 +1541,39 @@ function openModal(
     $("description").value =
         item?.Description || "";
 
-    /*
-       For editing, ImageURL is an Airtable
-       attachment. We cannot put an attachment
-       object directly into the text field.
-       Extract its URL.
-    */
-
     $("imageURL").value =
-        imageUrlOf(
-            item?.ImageURL
-        );
+        imageUrlOf(item?.ImageURL);
 
     $("available").checked =
-        item
-            ? isAvailable(item.Available)
-            : true;
+        isEditing ? isAvailable(item.Available) : true;
 
-    $("modalBranch").value =
-        item
-            ? branchIdOf(item)
-            : state.currentBranchId || "";
+    if (modalBranch) {
 
-    setTimeout(
-        () => {
-            $("itemName")?.focus();
-        },
-        50
-    );
+        modalBranch.value =
+            isEditing
+                ? branchIdOf(item)
+                : state.currentBranchId || "";
+
+    }
+
+    // Build fresh multi-branch selection for create mode.
+    if (!isEditing) {
+
+        renderMultiBranchOptions();
+
+    } else {
+
+        const pricingList = $("branchPricingList");
+
+        if (pricingList) {
+            pricingList.innerHTML = "";
+        }
+
+    }
+
+    setTimeout(() => {
+        $("itemName")?.focus();
+    }, 50);
 
 }
 
@@ -1430,143 +1625,161 @@ function modalError(
 }
 
 
-/* =========================================================
-   SAVE MENU ITEM
-   ========================================================= */
-
-async function saveItem(
-    event
-) {
-
+async function saveItem(event) {
     event.preventDefault();
 
-    $("modalError").hidden =
-        true;
+    $("modalError").hidden = true;
+
+    const isEditing = Boolean(state.editing);
 
     const payload = {
-
-        branchId:
-            $("modalBranch")
-                .value
-                .trim(),
-
-        itemId:
-            $("itemId")
-                .value
-                .trim(),
-
-        itemName:
-            $("itemName")
-                .value
-                .trim(),
-
-        category:
-            $("category")
-                .value
-                .trim(),
-
-        price:
-            $("price")
-                .value,
-
-        description:
-            $("description")
-                .value
-                .trim(),
-
-        imageURL:
-            $("imageURL")
-                .value
-                .trim(),
-
-        available:
-            $("available")
-                .checked
-
+        itemId: $("itemId").value.trim(),
+        itemName: $("itemName").value.trim(),
+        category: $("category").value.trim(),
+        price: $("price").value,
+        description: $("description").value.trim(),
+        imageURL: $("imageURL").value.trim(),
+        available: $("available").checked
     };
 
-    if (!payload.branchId) {
-
-        return modalError(
-            "Please select a branch."
-        );
-
-    }
+    // -----------------------------------------------
+    // COMMON VALIDATION
+    // -----------------------------------------------
 
     if (!payload.itemName) {
-
-        return modalError(
-            "Menu item name is required."
-        );
-
+        return modalError("Menu item name is required.");
     }
 
     if (!payload.category) {
-
-        return modalError(
-            "Category is required."
-        );
-
+        return modalError("Category is required.");
     }
 
     if (
         payload.price === "" ||
-        Number(payload.price) < 0 ||
-        Number.isNaN(Number(payload.price))
+        !Number.isFinite(Number(payload.price)) ||
+        Number(payload.price) < 0
     ) {
-
-        return modalError(
-            "Please enter a valid price."
-        );
-
+        return modalError("Please enter a valid price.");
     }
 
-    const button =
-        $("saveMenuItemButton");
+    // -----------------------------------------------
+    // EDIT MODE: PRESERVE EXISTING SINGLE-BRANCH API
+    // -----------------------------------------------
+
+    let action = "create";
+    let selectedBranchIds = [];
+
+    if (isEditing) {
+        action = "update";
+
+        payload.branchId = $("modalBranch").value.trim();
+
+        if (!payload.branchId) {
+            return modalError("Please select a branch.");
+        }
+    }
+
+    // -----------------------------------------------
+    // CREATE MODE: MULTI-BRANCH ASSIGNMENT
+    // -----------------------------------------------
+
+    else {
+        selectedBranchIds = getSelectedCreateBranchIds();
+
+        const branchError = $("branchSelectionError");
+
+        if (selectedBranchIds.length === 0) {
+            if (branchError) {
+                branchError.hidden = false;
+            }
+
+            return modalError("Please select at least one branch.");
+        }
+
+        if (branchError) {
+            branchError.hidden = true;
+        }
+
+        const branchPrices = {};
+
+        const priceInputs = document.querySelectorAll(
+            "[data-branch-price]"
+        );
+
+        for (const input of priceInputs) {
+            const branchId = String(
+                input.dataset.branchPrice || ""
+            ).trim();
+
+            const value = String(input.value || "").trim();
+
+            // Empty override means use the default price.
+            if (!value) {
+                continue;
+            }
+
+            const branchPrice = Number(value);
+
+            if (
+                !Number.isFinite(branchPrice) ||
+                branchPrice < 0
+            ) {
+                return modalError(
+                    `Please enter a valid price for ${branchName(branchId)}.`
+                );
+            }
+
+            branchPrices[branchId] = branchPrice;
+        }
+
+        payload.branchIds = selectedBranchIds;
+        payload.branchPrices = branchPrices;
+    }
+
+    // -----------------------------------------------
+    // SUBMIT REQUEST
+    // -----------------------------------------------
+
+    const button = $("saveMenuItemButton");
 
     if (button) {
         button.disabled = true;
     }
 
     try {
-
-        const data =
-            await api(
-                state.editing
-                    ? "update"
-                    : "create",
-                payload
-            );
+        const data = await api(action, payload);
 
         closeModal();
 
         showPageMessage(
-            data.message ||
-            "Menu item saved successfully.",
+            data.message || "Menu item saved successfully.",
             "success"
         );
 
-        state.currentBranchId =
-            payload.branchId;
+        // Refresh the first selected branch after creation.
+        if (!isEditing && selectedBranchIds.length) {
+            state.currentBranchId = selectedBranchIds[0];
+        }
+
+        // Preserve the edited item's branch after update.
+        if (isEditing) {
+            state.currentBranchId = payload.branchId;
+        }
 
         await loadMenu();
 
     } catch (error) {
-
         modalError(
-            error.message ||
-            "Unable to save menu item."
+            error.message || "Unable to save menu item."
         );
 
     } finally {
-
         if (button) {
             button.disabled = false;
         }
-
     }
-
 }
+
 /* =========================================================
    FIND ITEM
    ========================================================= */
@@ -1810,6 +2023,62 @@ function setup() {
                 openModal()
 
         );
+
+    /* -----------------------------------------------------
+   MULTI-BRANCH SELECTION CONTROLS
+   ----------------------------------------------------- */
+
+    // Individual branch checkbox selection
+    $("multiBranchList")
+        ?.addEventListener("change", event => {
+
+            if (
+                event.target.matches(".create-branch-checkbox")
+            ) {
+
+                updateCreateBranchSelection();
+
+                if ($("branchSelectionError")) {
+                    $("branchSelectionError").hidden = true;
+                }
+
+            }
+
+        });
+
+
+    // Select all branches
+    $("selectAllBranchesButton")
+        ?.addEventListener("click", () => {
+
+            document
+                .querySelectorAll(".create-branch-checkbox")
+                .forEach(input => {
+                    input.checked = true;
+                });
+
+            updateCreateBranchSelection();
+
+            if ($("branchSelectionError")) {
+                $("branchSelectionError").hidden = true;
+            }
+
+        });
+
+
+    // Clear all branches
+    $("clearAllBranchesButton")
+        ?.addEventListener("click", () => {
+
+            document
+                .querySelectorAll(".create-branch-checkbox")
+                .forEach(input => {
+                    input.checked = false;
+                });
+
+            updateCreateBranchSelection();
+
+        });
 
 
     /* -----------------------------------------------------
