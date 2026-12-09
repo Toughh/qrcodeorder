@@ -1751,8 +1751,22 @@ async function saveItem(event) {
 
         closeModal();
 
+        let successMessage;
+
+        if (!isEditing) {
+            const itemName = payload.itemName;
+            const branchCount = selectedBranchIds.length;
+
+            successMessage = payload.available
+                ? `Excellent! "${itemName}" has been added successfully and is now available across ${branchCount} selected ${branchCount === 1 ? "branch" : "branches"}.`
+                : ` "${itemName}" has been added successfully across ${branchCount} selected ${branchCount === 1 ? "branch" : "branches"} and marked as unavailable.`;
+        } else {
+            successMessage =
+                data.message || `"${payload.itemName}" has been updated successfully.`;
+        }
+
         showPageMessage(
-            data.message || "Menu item saved successfully.",
+            successMessage,
             "success"
         );
 
