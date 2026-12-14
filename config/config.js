@@ -1,2 +1,2 @@
 const N8N_BASE_URL = "https://qrcodemanagementapp.app.n8n.cloud/webhook";
-const WEB_URL = "https://qrcodeorder0132.vercel.app";
+const WEB_URL = "https://qrcodeorder0133.vercel.app";

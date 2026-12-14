@@ -112,14 +112,27 @@
             </header>
             <section class="content">
                 <div id="pageMessage" class="page-message" hidden></div>
+
                 <section class="hero-card">
-                    <div><span class="section-eyebrow">MENU CONTROL CENTER</span>
+                    <div>
+                        <span class="section-eyebrow">MENU CONTROL CENTER</span>
                         <h2>Build a menu customers remember.</h2>
                         <p>Create, update and control item availability while keeping every branch organized.</p>
                     </div>
-                    <button type="button" id="addMenuItemButton" class="primary-button"><span class="plus">+</span>Add
-                        Menu Item</button>
+
+                    <div class="hero-actions">
+                        <button type="button" id="aiMenuImportButton" class="ai-import-button">
+                            <span>✦</span>
+                            Import with AI
+                        </button>
+
+                        <button type="button" id="addMenuItemButton" class="primary-button">
+                            <span class="plus">+</span>
+                            Add Menu Item
+                        </button>
+                    </div>
                 </section>
+
                 <section class="toolbar-card">
                     <div class="branch-filter">
                         <label for="branchFilter">Branch</label>
@@ -312,6 +325,105 @@
             </form>
         </div>
     </div>
+
+
+    <!-- AI MENU IMPORT MODAL -->
+    <div id="aiMenuImportModal" class="modal-overlay" hidden>
+        <div class="modal-card ai-import-modal" role="dialog" aria-modal="true" aria-labelledby="aiImportTitle">
+
+            <div class="modal-header">
+                <div>
+                    <span class="section-eyebrow">SMART MENU ONBOARDING</span>
+                    <h2 id="aiImportTitle">Import Menu with AI</h2>
+                    <p>Let AI extract your restaurant menu and prepare it for your branches.</p>
+                </div>
+
+                <button type="button" class="modal-close" id="aiImportCloseButton" aria-label="Close">×</button>
+            </div>
+
+            <div class="ai-import-content">
+
+                <div class="ai-import-intro">
+                    <div class="ai-import-icon">✦</div>
+                    <div>
+                        <strong>Turn your existing menu into a digital catalog</strong>
+                        <p>Upload your menu or provide its online location. AI will identify items, categories,
+                            descriptions and prices.</p>
+                    </div>
+                </div>
+
+                <div class="ai-import-source-grid">
+
+                    <button type="button" class="ai-source-option" data-import-source="pdf">
+                        <span class="ai-source-icon">📄</span>
+                        <strong>PDF Menu</strong>
+                        <small>Upload an existing PDF menu</small>
+                    </button>
+
+                    <button type="button" class="ai-source-option" data-import-source="image">
+                        <span class="ai-source-icon">📷</span>
+                        <strong>Menu Photos</strong>
+                        <small>Upload photos or scanned pages</small>
+                    </button>
+
+                    <button type="button" class="ai-source-option" data-import-source="website">
+                        <span class="ai-source-icon">🌐</span>
+                        <strong>Website URL</strong>
+                        <small>Import from your online menu</small>
+                    </button>
+
+                    <button type="button" class="ai-source-option" data-import-source="excel">
+                        <span class="ai-source-icon">📊</span>
+                        <strong>Excel / POS</strong>
+                        <small>Use an existing menu export</small>
+                    </button>
+
+                </div>
+
+                <div id="aiImportFileSection" class="ai-import-input-section" hidden>
+                    <label for="aiImportFile" id="aiImportFileLabel">
+                        Select your menu file
+                    </label>
+
+                    <input type="file" id="aiImportFile" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.csv" multiple
+                        hidden>
+
+                    <button type="button" id="aiImportChooseFileButton" class="secondary-button">
+                        Choose File
+                    </button>
+
+                    <div id="aiImportFileList" class="ai-import-file-list">
+                    </div>
+                </div>
+
+                <div id="aiImportWebsiteSection" class="ai-import-input-section" hidden>
+                    <label for="aiImportWebsiteURL">Menu Website URL</label>
+                    <input type="url" id="aiImportWebsiteURL" placeholder="https://example.com/menu">
+                    <small>Provide a publicly accessible menu webpage.</small>
+                </div>
+
+                <div class="ai-import-note">
+                    <strong>AI-assisted extraction</strong>
+                    <p>Extracted information will be presented for your review before anything is added to your live
+                        menu. Unclear prices and details will be flagged rather than guessed.</p>
+                </div>
+
+                <div id="aiImportError" class="form-error" hidden></div>
+
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="secondary-button" id="aiImportCancelButton">Cancel</button>
+
+                <button type="button" class="primary-button" id="aiImportContinueButton" disabled>
+                    Continue →
+                </button>
+            </div>
+
+        </div>
+    </div>
+    <!-- END AI MENU IMPORT MODAL -->
+
     <div id="confirmModal" class="modal-overlay" hidden>
         <div class="confirm-card" role="dialog" aria-modal="true">
             <div class="confirm-icon">!</div>

@@ -1994,6 +1994,522 @@ function closeConfirm() {
         null;
 
 }
+
+
+/* =========================================================
+   AI MENU IMPORT - SOURCE SELECTION
+   UI ONLY - NO BACKEND CONNECTION YET
+   ========================================================= */
+
+const aiImportState = {
+    source: "",
+    files: []
+};
+
+
+function openAIImportModal() {
+
+    const modal = $("aiMenuImportModal");
+
+    if (!modal) return;
+
+    resetAIImportModal();
+
+    modal.hidden = false;
+    document.body.classList.add("modal-open");
+}
+
+
+function closeAIImportModal() {
+
+    const modal = $("aiMenuImportModal");
+
+    if (modal) {
+        modal.hidden = true;
+    }
+
+    if (
+        $("menuItemModal")?.hidden &&
+        $("confirmModal")?.hidden
+    ) {
+        document.body.classList.remove("modal-open");
+    }
+}
+
+
+function resetAIImportModal() {
+
+    aiImportState.source = "";
+    aiImportState.files = [];
+
+    document.querySelectorAll(".ai-source-option")
+        .forEach(button => {
+            button.classList.remove("selected");
+        });
+
+    $("aiImportFileSection").hidden = true;
+    $("aiImportWebsiteSection").hidden = true;
+
+    $("aiImportFile").value = "";
+    $("aiImportWebsiteURL").value = "";
+    $("aiImportFileList").innerHTML = "";
+
+    $("aiImportError").hidden = true;
+    $("aiImportError").textContent = "";
+
+    $("aiImportContinueButton").disabled = true;
+}
+
+
+function updateAIImportContinueButton() {
+
+    let ready = false;
+
+    if (
+        aiImportState.source === "website"
+    ) {
+
+        const url = $("aiImportWebsiteURL").value.trim();
+
+        try {
+            const parsed = new URL(url);
+
+            ready =
+                parsed.protocol === "https:" ||
+                parsed.protocol === "http:";
+
+        } catch {
+            ready = false;
+        }
+
+    } else {
+
+        ready = aiImportState.files.length > 0;
+
+    }
+
+    $("aiImportContinueButton").disabled = !ready;
+}
+
+
+function renderAIImportFiles() {
+
+    const container = $("aiImportFileList");
+
+    if (!container) return;
+
+    container.innerHTML = aiImportState.files.map(file => `
+        <div class="ai-import-file-item">
+            <span>📎 ${esc(file.name)}</span>
+            <span>${(file.size / 1024 / 1024).toFixed(2)} MB</span>
+        </div>
+    `).join("");
+
+}
+
+
+function selectAIImportSource(source) {
+
+    aiImportState.source = source;
+    aiImportState.files = [];
+
+    $("aiImportFile").value = "";
+    $("aiImportWebsiteURL").value = "";
+    $("aiImportFileList").innerHTML = "";
+
+    $("aiImportError").hidden = true;
+
+    document.querySelectorAll(".ai-source-option")
+        .forEach(button => {
+
+            button.classList.toggle(
+                "selected",
+                button.dataset.importSource === source
+            );
+
+        });
+
+    const fileSection = $("aiImportFileSection");
+    const websiteSection = $("aiImportWebsiteSection");
+    const fileInput = $("aiImportFile");
+    const fileLabel = $("aiImportFileLabel");
+
+    fileSection.hidden = true;
+    websiteSection.hidden = true;
+
+    if (source === "website") {
+
+        websiteSection.hidden = false;
+
+    } else {
+
+        fileSection.hidden = false;
+
+        if (source === "pdf") {
+
+            fileInput.accept = ".pdf";
+            fileLabel.textContent = "Select PDF menu";
+
+        } else if (source === "image") {
+
+            fileInput.accept = ".png,.jpg,.jpeg,.webp";
+            fileLabel.textContent = "Select menu photos";
+
+        } else if (source === "excel") {
+
+            fileInput.accept = ".xlsx,.xls,.csv";
+            fileLabel.textContent = "Select Excel or POS export";
+
+        }
+
+    }
+
+    updateAIImportContinueButton();
+}
+
+
+function handleAIImportFiles(files) {
+
+    const source = aiImportState.source;
+
+    const selectedFiles = Array.from(files || []);
+
+    const allowedExtensions = {
+
+        pdf: [".pdf"],
+
+        image: [".png", ".jpg", ".jpeg", ".webp"],
+
+        excel: [".xlsx", ".xls", ".csv"]
+
+    };
+
+    const allowed = allowedExtensions[source] || [];
+
+    const validFiles = selectedFiles.filter(file => {
+
+        const name = file.name.toLowerCase();
+
+        return allowed.some(extension =>
+            name.endsWith(extension)
+        );
+
+    });
+
+    if (validFiles.length !== selectedFiles.length) {
+
+        $("aiImportError").textContent =
+            "One or more selected files have an unsupported format.";
+
+        $("aiImportError").hidden = false;
+
+        aiImportState.files = [];
+
+        $("aiImportFileList").innerHTML = "";
+
+        $("aiImportContinueButton").disabled = true;
+
+        return;
+    }
+
+    if (!validFiles.length) {
+
+        aiImportState.files = [];
+
+        updateAIImportContinueButton();
+
+        return;
+    }
+
+    const maxFileSize = 20 * 1024 * 1024;
+
+    const oversized = validFiles.some(file =>
+        file.size > maxFileSize
+    );
+
+    if (oversized) {
+
+        $("aiImportError").textContent =
+            "Each file must be 20 MB or smaller.";
+
+        $("aiImportError").hidden = false;
+
+        aiImportState.files = [];
+
+        $("aiImportFileList").innerHTML = "";
+
+        $("aiImportContinueButton").disabled = true;
+
+        return;
+    }
+
+    aiImportState.files = validFiles;
+
+    $("aiImportError").hidden = true;
+
+    renderAIImportFiles();
+
+    updateAIImportContinueButton();
+}
+
+
+/* =========================================================
+   AI MENU IMPORT - SOURCE SELECTION
+   UI ONLY - NO BACKEND CONNECTION YET
+   ========================================================= */
+
+const aiImportState = {
+    source: "",
+    files: []
+};
+
+
+function openAIImportModal() {
+
+    const modal = $("aiMenuImportModal");
+
+    if (!modal) return;
+
+    resetAIImportModal();
+
+    modal.hidden = false;
+    document.body.classList.add("modal-open");
+}
+
+
+function closeAIImportModal() {
+
+    const modal = $("aiMenuImportModal");
+
+    if (modal) {
+        modal.hidden = true;
+    }
+
+    if (
+        $("menuItemModal")?.hidden &&
+        $("confirmModal")?.hidden
+    ) {
+        document.body.classList.remove("modal-open");
+    }
+}
+
+
+function resetAIImportModal() {
+
+    aiImportState.source = "";
+    aiImportState.files = [];
+
+    document.querySelectorAll(".ai-source-option")
+        .forEach(button => {
+            button.classList.remove("selected");
+        });
+
+    $("aiImportFileSection").hidden = true;
+    $("aiImportWebsiteSection").hidden = true;
+
+    $("aiImportFile").value = "";
+    $("aiImportWebsiteURL").value = "";
+    $("aiImportFileList").innerHTML = "";
+
+    $("aiImportError").hidden = true;
+    $("aiImportError").textContent = "";
+
+    $("aiImportContinueButton").disabled = true;
+}
+
+
+function updateAIImportContinueButton() {
+
+    let ready = false;
+
+    if (
+        aiImportState.source === "website"
+    ) {
+
+        const url = $("aiImportWebsiteURL").value.trim();
+
+        try {
+            const parsed = new URL(url);
+
+            ready =
+                parsed.protocol === "https:" ||
+                parsed.protocol === "http:";
+
+        } catch {
+            ready = false;
+        }
+
+    } else {
+
+        ready = aiImportState.files.length > 0;
+
+    }
+
+    $("aiImportContinueButton").disabled = !ready;
+}
+
+
+function renderAIImportFiles() {
+
+    const container = $("aiImportFileList");
+
+    if (!container) return;
+
+    container.innerHTML = aiImportState.files.map(file => `
+        <div class="ai-import-file-item">
+            <span>📎 ${esc(file.name)}</span>
+            <span>${(file.size / 1024 / 1024).toFixed(2)} MB</span>
+        </div>
+    `).join("");
+
+}
+
+
+function selectAIImportSource(source) {
+
+    aiImportState.source = source;
+    aiImportState.files = [];
+
+    $("aiImportFile").value = "";
+    $("aiImportWebsiteURL").value = "";
+    $("aiImportFileList").innerHTML = "";
+
+    $("aiImportError").hidden = true;
+
+    document.querySelectorAll(".ai-source-option")
+        .forEach(button => {
+
+            button.classList.toggle(
+                "selected",
+                button.dataset.importSource === source
+            );
+
+        });
+
+    const fileSection = $("aiImportFileSection");
+    const websiteSection = $("aiImportWebsiteSection");
+    const fileInput = $("aiImportFile");
+    const fileLabel = $("aiImportFileLabel");
+
+    fileSection.hidden = true;
+    websiteSection.hidden = true;
+
+    if (source === "website") {
+
+        websiteSection.hidden = false;
+
+    } else {
+
+        fileSection.hidden = false;
+
+        if (source === "pdf") {
+
+            fileInput.accept = ".pdf";
+            fileLabel.textContent = "Select PDF menu";
+
+        } else if (source === "image") {
+
+            fileInput.accept = ".png,.jpg,.jpeg,.webp";
+            fileLabel.textContent = "Select menu photos";
+
+        } else if (source === "excel") {
+
+            fileInput.accept = ".xlsx,.xls,.csv";
+            fileLabel.textContent = "Select Excel or POS export";
+
+        }
+
+    }
+
+    updateAIImportContinueButton();
+}
+
+
+function handleAIImportFiles(files) {
+
+    const source = aiImportState.source;
+
+    const selectedFiles = Array.from(files || []);
+
+    const allowedExtensions = {
+
+        pdf: [".pdf"],
+
+        image: [".png", ".jpg", ".jpeg", ".webp"],
+
+        excel: [".xlsx", ".xls", ".csv"]
+
+    };
+
+    const allowed = allowedExtensions[source] || [];
+
+    const validFiles = selectedFiles.filter(file => {
+
+        const name = file.name.toLowerCase();
+
+        return allowed.some(extension =>
+            name.endsWith(extension)
+        );
+
+    });
+
+    if (validFiles.length !== selectedFiles.length) {
+
+        $("aiImportError").textContent =
+            "One or more selected files have an unsupported format.";
+
+        $("aiImportError").hidden = false;
+
+        aiImportState.files = [];
+
+        $("aiImportFileList").innerHTML = "";
+
+        $("aiImportContinueButton").disabled = true;
+
+        return;
+    }
+
+    if (!validFiles.length) {
+
+        aiImportState.files = [];
+
+        updateAIImportContinueButton();
+
+        return;
+    }
+
+    const maxFileSize = 20 * 1024 * 1024;
+
+    const oversized = validFiles.some(file =>
+        file.size > maxFileSize
+    );
+
+    if (oversized) {
+
+        $("aiImportError").textContent =
+            "Each file must be 20 MB or smaller.";
+
+        $("aiImportError").hidden = false;
+
+        aiImportState.files = [];
+
+        $("aiImportFileList").innerHTML = "";
+
+        $("aiImportContinueButton").disabled = true;
+
+        return;
+    }
+
+    aiImportState.files = validFiles;
+
+    $("aiImportError").hidden = true;
+
+    renderAIImportFiles();
+
+    updateAIImportContinueButton();
+}
+
+
 /* =========================================================
    SETUP
    ========================================================= */
@@ -2037,6 +2553,77 @@ function setup() {
                 openModal()
 
         );
+
+
+    /* -----------------------------------------------------
+       AI MENU IMPORT
+       ----------------------------------------------------- */
+
+    $("aiMenuImportButton")
+        ?.addEventListener("click", openAIImportModal);
+
+
+    document.querySelectorAll(".ai-source-option")
+        .forEach(button => {
+
+            button.addEventListener("click", () => {
+
+                selectAIImportSource(
+                    button.dataset.importSource
+                );
+
+            });
+
+        });
+
+
+    $("aiImportChooseFileButton")
+        ?.addEventListener("click", () => {
+
+            $("aiImportFile")?.click();
+
+        });
+
+
+    $("aiImportFile")
+        ?.addEventListener("change", event => {
+
+            handleAIImportFiles(event.target.files);
+
+        });
+
+
+    $("aiImportWebsiteURL")
+        ?.addEventListener("input", updateAIImportContinueButton);
+
+
+    $("aiImportCloseButton")
+        ?.addEventListener("click", closeAIImportModal);
+
+
+    $("aiImportCancelButton")
+        ?.addEventListener("click", closeAIImportModal);
+
+
+    $("aiMenuImportModal")
+        ?.addEventListener("click", event => {
+
+            if (event.target === $("aiMenuImportModal")) {
+                closeAIImportModal();
+            }
+
+        });
+
+
+    $("aiImportContinueButton")
+        ?.addEventListener("click", () => {
+
+            showPageMessage(
+                "Your source is ready. AI extraction will be connected in the next step.",
+                "success"
+            );
+
+        });
 
     /* -----------------------------------------------------
    MULTI-BRANCH SELECTION CONTROLS
