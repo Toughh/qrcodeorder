@@ -402,6 +402,47 @@
                     <small>Provide a publicly accessible menu webpage.</small>
                 </div>
 
+
+                <!-- AI IMPORT: BRANCH SELECTION -->
+                <div id="aiImportBranchesSection" class="ai-import-branch-section" hidden>
+
+                    <div class="ai-import-branch-heading">
+                        <div>
+                            <strong>Select branches for import</strong>
+                            <small>
+                                Choose which branches should receive the imported menu items.
+                                Unselected branches will remain unchanged.
+                            </small>
+                        </div>
+
+                        <span id="aiImportBranchCount" class="ai-import-branch-count">
+                            0 selected
+                        </span>
+                    </div>
+
+                    <div class="ai-import-branch-actions">
+                        <button type="button" id="aiImportSelectAllBranchesButton">
+                            Select all
+                        </button>
+
+                        <button type="button" id="aiImportClearBranchesButton">
+                            Clear selection
+                        </button>
+                    </div>
+
+                    <div id="aiImportBranchList" class="ai-import-branch-list">
+                        <div class="ai-import-branch-loading">
+                            Branches will load here.
+                        </div>
+                    </div>
+
+                    <div id="aiImportBranchError" class="ai-import-branch-error" hidden>
+                    </div>
+
+                </div>
+                <!-- END AI IMPORT: BRANCH SELECTION -->
+
+
                 <div class="ai-import-note">
                     <strong>AI-assisted extraction</strong>
                     <p>Extracted information will be presented for your review before anything is added to your live

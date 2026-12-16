@@ -3152,3 +3152,138 @@ button:disabled {
         padding: 14px;
     }
 }
+
+
+/* =========================================
+   AI MENU IMPORT - BRANCH SELECTION
+   Isolated styles; does not affect Menu CRUD
+   ========================================= */
+
+.ai-import-branch-section {
+    padding: 17px;
+    border: 1px solid #e5e9ef;
+    border-radius: 11px;
+    background: #fff;
+}
+
+.ai-import-branch-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.ai-import-branch-heading strong {
+    display: block;
+    color: #172033;
+    font-size: 13px;
+    margin-bottom: 5px;
+}
+
+.ai-import-branch-heading small {
+    color: #718096;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.ai-import-branch-count {
+    flex-shrink: 0;
+    padding: 5px 9px;
+    border-radius: 20px;
+    background: #fcf8ee;
+    color: #80601d;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.ai-import-branch-actions {
+    display: flex;
+    gap: 14px;
+    margin-bottom: 12px;
+}
+
+.ai-import-branch-actions button {
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #947020;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.ai-import-branch-actions button:hover {
+    color: #60470f;
+    text-decoration: underline;
+}
+
+.ai-import-branch-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 190px;
+    overflow-y: auto;
+}
+
+.ai-import-branch-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 12px;
+    border: 1px solid #e5e9ef;
+    border-radius: 8px;
+    background: #fff;
+    cursor: pointer;
+    transition: background .15s ease, border-color .15s ease;
+}
+
+.ai-import-branch-item:hover {
+    border-color: #b8892d;
+    background: #fffdf8;
+}
+
+.ai-import-branch-item.selected {
+    border-color: #b8892d;
+    background: #fcf8ee;
+}
+
+.ai-import-branch-item input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    accent-color: #9a7624;
+    cursor: pointer;
+}
+
+.ai-import-branch-item span {
+    color: #344054;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.ai-import-branch-loading,
+.ai-import-branch-empty {
+    padding: 18px 12px;
+    text-align: center;
+    color: #718096;
+    font-size: 12px;
+    border: 1px dashed #dce2ea;
+    border-radius: 8px;
+}
+
+.ai-import-branch-error {
+    margin-top: 10px;
+    color: #b42318;
+    font-size: 11px;
+}
+
+@media (max-width: 600px) {
+    .ai-import-branch-heading {
+        flex-wrap: wrap;
+    }
+
+    .ai-import-branch-list {
+        max-height: 160px;
+    }
+}

@@ -1997,261 +1997,224 @@ function closeConfirm() {
 
 
 /* =========================================================
-   AI MENU IMPORT - SOURCE SELECTION
-   UI ONLY - NO BACKEND CONNECTION YET
+   AI MENU IMPORT - BRANCH LOADING
+   Separate endpoint; existing Menu API remains untouched.
    ========================================================= */
 
-const aiImportState = {
-    source: "",
-    files: []
+const AI_IMPORT_WEBHOOK =
+    `${N8N_BASE_URL}/saas-ai-menu-import`;
+
+const aiImportBranchState = {
+    branches: [],
+    selectedBranchIds: [],
+    loading: false,
+    loaded: false
 };
 
+async function loadAIImportBranches() {
 
-function openAIImportModal() {
+    const section = $("aiImportBranchesSection");
+    const list = $("aiImportBranchList");
+    const error = $("aiImportBranchError");
 
-    const modal = $("aiMenuImportModal");
-
-    if (!modal) return;
-
-    resetAIImportModal();
-
-    modal.hidden = false;
-    document.body.classList.add("modal-open");
-}
-
-
-function closeAIImportModal() {
-
-    const modal = $("aiMenuImportModal");
-
-    if (modal) {
-        modal.hidden = true;
+    if (!section || !list) {
+        return;
     }
 
-    if (
-        $("menuItemModal")?.hidden &&
-        $("confirmModal")?.hidden
-    ) {
-        document.body.classList.remove("modal-open");
+    section.hidden = false;
+    list.innerHTML = `
+        <div class="ai-import-branch-loading">
+            Loading your authorized branches...
+        </div>
+    `;
+
+    if (error) {
+        error.hidden = true;
+        error.textContent = "";
     }
-}
 
+    aiImportBranchState.loading = true;
+    aiImportBranchState.loaded = false;
+    aiImportBranchState.branches = [];
+    aiImportBranchState.selectedBranchIds = [];
 
-function resetAIImportModal() {
+    try {
 
-    aiImportState.source = "";
-    aiImportState.files = [];
+        const token = sessionToken();
 
-    document.querySelectorAll(".ai-source-option")
-        .forEach(button => {
-            button.classList.remove("selected");
-        });
-
-    $("aiImportFileSection").hidden = true;
-    $("aiImportWebsiteSection").hidden = true;
-
-    $("aiImportFile").value = "";
-    $("aiImportWebsiteURL").value = "";
-    $("aiImportFileList").innerHTML = "";
-
-    $("aiImportError").hidden = true;
-    $("aiImportError").textContent = "";
-
-    $("aiImportContinueButton").disabled = true;
-}
-
-
-function updateAIImportContinueButton() {
-
-    let ready = false;
-
-    if (
-        aiImportState.source === "website"
-    ) {
-
-        const url = $("aiImportWebsiteURL").value.trim();
-
-        try {
-            const parsed = new URL(url);
-
-            ready =
-                parsed.protocol === "https:" ||
-                parsed.protocol === "http:";
-
-        } catch {
-            ready = false;
+        if (!token) {
+            throw new Error(
+                "Your session has expired. Please sign in again."
+            );
         }
 
-    } else {
+        const response = await fetch(AI_IMPORT_WEBHOOK, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                sessionToken: token,
+                action: "getBranches"
+            })
+        });
 
-        ready = aiImportState.files.length > 0;
+        let data = {};
+
+        try {
+            data = await response.json();
+        } catch {
+            throw new Error(
+                "The AI Import service returned an invalid response."
+            );
+        }
+
+        if (!response.ok || data.success !== true) {
+            throw new Error(
+                data.message ||
+                "Unable to load your authorized branches."
+            );
+        }
+
+        const branches = Array.isArray(data.branches)
+            ? data.branches
+            : [];
+
+        if (!branches.length || data.hasBranchAccess !== true) {
+            throw new Error(
+                "No active branches are available for your account."
+            );
+        }
+
+        aiImportBranchState.branches = branches;
+        aiImportBranchState.loaded = true;
+
+        renderAIImportBranches();
+
+    } catch (error) {
+
+        list.innerHTML = `
+            <div class="ai-import-branch-empty">
+                Unable to load branches.
+            </div>
+        `;
+
+        if (error) {
+            error.textContent = error.message;
+            error.hidden = false;
+        }
+
+    } finally {
+
+        aiImportBranchState.loading = false;
 
     }
 
-    $("aiImportContinueButton").disabled = !ready;
 }
 
+function renderAIImportBranches() {
 
-function renderAIImportFiles() {
+    const list = $("aiImportBranchList");
 
-    const container = $("aiImportFileList");
+    if (!list) {
+        return;
+    }
 
-    if (!container) return;
+    const branches = aiImportBranchState.branches;
 
-    container.innerHTML = aiImportState.files.map(file => `
-        <div class="ai-import-file-item">
-            <span>📎 ${esc(file.name)}</span>
-            <span>${(file.size / 1024 / 1024).toFixed(2)} MB</span>
-        </div>
-    `).join("");
+    list.innerHTML = "";
+
+    branches.forEach(branch => {
+
+        const branchId = String(
+            branch.branchId || ""
+        ).trim();
+
+        const branchName = String(
+            branch.branchName || ""
+        ).trim();
+
+        if (!branchId || !branchName) {
+            return;
+        }
+
+        const label = document.createElement("label");
+
+        label.className = "ai-import-branch-item";
+
+        const checkbox = document.createElement("input");
+
+        checkbox.type = "checkbox";
+        checkbox.value = branchId;
+        checkbox.checked =
+            aiImportBranchState.selectedBranchIds.includes(branchId);
+
+        const name = document.createElement("span");
+
+        name.textContent = branchName;
+
+        label.appendChild(checkbox);
+        label.appendChild(name);
+
+        if (checkbox.checked) {
+            label.classList.add("selected");
+        }
+
+        list.appendChild(label);
+
+    });
+
+    updateAIImportBranchCount();
 
 }
 
+function updateAIImportBranchCount() {
 
-function selectAIImportSource(source) {
+    const count = $("aiImportBranchCount");
 
-    aiImportState.source = source;
-    aiImportState.files = [];
+    if (count) {
+        const total = aiImportBranchState.selectedBranchIds.length;
 
-    $("aiImportFile").value = "";
-    $("aiImportWebsiteURL").value = "";
-    $("aiImportFileList").innerHTML = "";
+        count.textContent =
+            `${total} selected`;
+    }
 
-    $("aiImportError").hidden = true;
+}
 
-    document.querySelectorAll(".ai-source-option")
-        .forEach(button => {
+function updateAIImportBranchSelection() {
 
-            button.classList.toggle(
+    const list = $("aiImportBranchList");
+
+    if (!list) {
+        return;
+    }
+
+    aiImportBranchState.selectedBranchIds = Array.from(
+        list.querySelectorAll('input[type="checkbox"]:checked')
+    ).map(input => input.value);
+
+    list.querySelectorAll(".ai-import-branch-item")
+        .forEach(label => {
+
+            const checkbox = label.querySelector("input");
+
+            label.classList.toggle(
                 "selected",
-                button.dataset.importSource === source
+                Boolean(checkbox?.checked)
             );
 
         });
 
-    const fileSection = $("aiImportFileSection");
-    const websiteSection = $("aiImportWebsiteSection");
-    const fileInput = $("aiImportFile");
-    const fileLabel = $("aiImportFileLabel");
+    updateAIImportBranchCount();
 
-    fileSection.hidden = true;
-    websiteSection.hidden = true;
+    const error = $("aiImportBranchError");
 
-    if (source === "website") {
-
-        websiteSection.hidden = false;
-
-    } else {
-
-        fileSection.hidden = false;
-
-        if (source === "pdf") {
-
-            fileInput.accept = ".pdf";
-            fileLabel.textContent = "Select PDF menu";
-
-        } else if (source === "image") {
-
-            fileInput.accept = ".png,.jpg,.jpeg,.webp";
-            fileLabel.textContent = "Select menu photos";
-
-        } else if (source === "excel") {
-
-            fileInput.accept = ".xlsx,.xls,.csv";
-            fileLabel.textContent = "Select Excel or POS export";
-
-        }
-
+    if (error) {
+        error.hidden = true;
+        error.textContent = "";
     }
 
-    updateAIImportContinueButton();
 }
-
-
-function handleAIImportFiles(files) {
-
-    const source = aiImportState.source;
-
-    const selectedFiles = Array.from(files || []);
-
-    const allowedExtensions = {
-
-        pdf: [".pdf"],
-
-        image: [".png", ".jpg", ".jpeg", ".webp"],
-
-        excel: [".xlsx", ".xls", ".csv"]
-
-    };
-
-    const allowed = allowedExtensions[source] || [];
-
-    const validFiles = selectedFiles.filter(file => {
-
-        const name = file.name.toLowerCase();
-
-        return allowed.some(extension =>
-            name.endsWith(extension)
-        );
-
-    });
-
-    if (validFiles.length !== selectedFiles.length) {
-
-        $("aiImportError").textContent =
-            "One or more selected files have an unsupported format.";
-
-        $("aiImportError").hidden = false;
-
-        aiImportState.files = [];
-
-        $("aiImportFileList").innerHTML = "";
-
-        $("aiImportContinueButton").disabled = true;
-
-        return;
-    }
-
-    if (!validFiles.length) {
-
-        aiImportState.files = [];
-
-        updateAIImportContinueButton();
-
-        return;
-    }
-
-    const maxFileSize = 20 * 1024 * 1024;
-
-    const oversized = validFiles.some(file =>
-        file.size > maxFileSize
-    );
-
-    if (oversized) {
-
-        $("aiImportError").textContent =
-            "Each file must be 20 MB or smaller.";
-
-        $("aiImportError").hidden = false;
-
-        aiImportState.files = [];
-
-        $("aiImportFileList").innerHTML = "";
-
-        $("aiImportContinueButton").disabled = true;
-
-        return;
-    }
-
-    aiImportState.files = validFiles;
-
-    $("aiImportError").hidden = true;
-
-    renderAIImportFiles();
-
-    updateAIImportContinueButton();
-}
-
 
 /* =========================================================
    AI MENU IMPORT - SOURCE SELECTION
@@ -2274,6 +2237,9 @@ function openAIImportModal() {
 
     modal.hidden = false;
     document.body.classList.add("modal-open");
+
+    // AI IMPORT: Load authorized branches
+    loadAIImportBranches();
 }
 
 
@@ -2508,7 +2474,6 @@ function handleAIImportFiles(files) {
 
     updateAIImportContinueButton();
 }
-
 
 /* =========================================================
    SETUP
@@ -2595,6 +2560,52 @@ function setup() {
 
     $("aiImportWebsiteURL")
         ?.addEventListener("input", updateAIImportContinueButton);
+
+    /* -----------------------------------------------------
+   AI IMPORT - BRANCH SELECTION CONTROLS
+   ----------------------------------------------------- */
+
+    // Individual branch selection
+    $("aiImportBranchList")
+        ?.addEventListener("change", event => {
+
+            if (
+                event.target.matches('input[type="checkbox"]')
+            ) {
+                updateAIImportBranchSelection();
+            }
+
+        });
+
+
+    // Select all AI Import branches
+    $("aiImportSelectAllBranchesButton")
+        ?.addEventListener("click", () => {
+
+            $("aiImportBranchList")
+                ?.querySelectorAll('input[type="checkbox"]')
+                .forEach(input => {
+                    input.checked = true;
+                });
+
+            updateAIImportBranchSelection();
+
+        });
+
+
+    // Clear AI Import branch selection
+    $("aiImportClearBranchesButton")
+        ?.addEventListener("click", () => {
+
+            $("aiImportBranchList")
+                ?.querySelectorAll('input[type="checkbox"]')
+                .forEach(input => {
+                    input.checked = false;
+                });
+
+            updateAIImportBranchSelection();
+
+        });
 
 
     $("aiImportCloseButton")
