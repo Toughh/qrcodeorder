@@ -465,6 +465,70 @@
     </div>
     <!-- END AI MENU IMPORT MODAL -->
 
+
+    <!-- AI MENU IMPORT REVIEW MODAL -->
+    <div id="aiImportReviewModal" class="modal-overlay" hidden>
+        <div class="modal-card ai-import-review-modal" role="dialog" aria-modal="true"
+            aria-labelledby="aiImportReviewTitle">
+
+            <div class="modal-header">
+                <div>
+                    <span class="section-eyebrow">AI MENU IMPORT</span>
+                    <h2 id="aiImportReviewTitle">Review Imported Menu</h2>
+                    <p>Review extracted menu items before approving the import.</p>
+                </div>
+
+                <button type="button" class="modal-close" id="aiImportReviewCloseButton" aria-label="Close">×</button>
+            </div>
+
+            <div class="ai-import-review-content">
+
+                <!-- Import summary -->
+                <div id="aiImportReviewSummary" class="ai-import-review-summary">
+                </div>
+
+                <!-- Warnings -->
+                <div id="aiImportReviewWarnings" class="ai-import-review-warnings" hidden>
+                </div>
+
+                <!-- Category and item review -->
+                <div class="ai-import-review-items-section">
+                    <div class="section-heading">
+                        <div>
+                            <span class="section-eyebrow">EXTRACTED CATALOG</span>
+                            <h3>Review menu items</h3>
+                            <p>Check extracted details and resolve any flagged matches.</p>
+                        </div>
+                    </div>
+
+                    <div id="aiImportReviewItems">
+                        <div class="loading-state">
+                            Preparing menu review...
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Review errors -->
+                <div id="aiImportReviewError" class="form-error" hidden>
+                </div>
+
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="secondary-button" id="aiImportReviewCancelButton">
+                    Cancel
+                </button>
+
+                <button type="button" class="primary-button" id="aiImportApproveButton" disabled>
+                    Approve Import →
+                </button>
+            </div>
+
+        </div>
+    </div>
+    <!-- END AI MENU IMPORT REVIEW MODAL -->
+
+
     <div id="confirmModal" class="modal-overlay" hidden>
         <div class="confirm-card" role="dialog" aria-modal="true">
             <div class="confirm-icon">!</div>

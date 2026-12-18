@@ -2004,6 +2004,9 @@ function closeConfirm() {
 const AI_IMPORT_WEBHOOK =
     `${N8N_BASE_URL}/saas-ai-menu-import`;
 
+const AI_APPROVAL_WEBHOOK =
+    `${N8N_BASE_URL}/saas-ai-menu-approve`;
+
 const aiImportBranchState = {
     branches: [],
     selectedBranchIds: [],
@@ -2091,17 +2094,21 @@ async function loadAIImportBranches() {
 
         renderAIImportBranches();
 
-    } catch (error) {
+    } catch (err) {
 
         list.innerHTML = `
-            <div class="ai-import-branch-empty">
-                Unable to load branches.
-            </div>
-        `;
+        <div class="ai-import-branch-empty">
+            Unable to load branches.
+        </div>
+    `;
 
-        if (error) {
-            error.textContent = error.message;
-            error.hidden = false;
+        const branchError = $("aiImportBranchError");
+
+        if (branchError) {
+            branchError.textContent =
+                err.message || "Unable to load branches.";
+
+            branchError.hidden = false;
         }
 
     } finally {
@@ -2207,6 +2214,8 @@ function updateAIImportBranchSelection() {
 
     updateAIImportBranchCount();
 
+    updateAIImportContinueButton();
+
     const error = $("aiImportBranchError");
 
     if (error) {
@@ -2223,7 +2232,10 @@ function updateAIImportBranchSelection() {
 
 const aiImportState = {
     source: "",
-    files: []
+    files: [],
+    preview: null,
+    submitting: false,
+    reviewDecisions: {}
 };
 
 
@@ -2264,6 +2276,9 @@ function resetAIImportModal() {
 
     aiImportState.source = "";
     aiImportState.files = [];
+    aiImportState.preview = null;
+    aiImportState.submitting = false;
+    aiImportState.reviewDecisions = {};
 
     document.querySelectorAll(".ai-source-option")
         .forEach(button => {
@@ -2283,37 +2298,45 @@ function resetAIImportModal() {
     $("aiImportContinueButton").disabled = true;
 }
 
-
 function updateAIImportContinueButton() {
 
-    let ready = false;
+    // At least one authorized branch must be selected
+    const hasSelectedBranch =
+        aiImportBranchState.loaded &&
+        aiImportBranchState.selectedBranchIds.length > 0;
 
-    if (
-        aiImportState.source === "website"
-    ) {
+    // Validate the selected import source
+    let hasValidSource = false;
+
+    if (aiImportState.source === "website") {
 
         const url = $("aiImportWebsiteURL").value.trim();
 
         try {
+
             const parsed = new URL(url);
 
-            ready =
-                parsed.protocol === "https:" ||
-                parsed.protocol === "http:";
+            hasValidSource =
+                parsed.protocol === "https:";
 
         } catch {
-            ready = false;
+
+            hasValidSource = false;
+
         }
 
-    } else {
+    } else if (aiImportState.source) {
 
-        ready = aiImportState.files.length > 0;
+        hasValidSource =
+            aiImportState.files.length > 0;
 
     }
 
-    $("aiImportContinueButton").disabled = !ready;
-}
+    // Enable only when both conditions are satisfied
+    $("aiImportContinueButton").disabled =
+        !(hasSelectedBranch && hasValidSource);
 
+}
 
 function renderAIImportFiles() {
 
@@ -2475,6 +2498,1018 @@ function handleAIImportFiles(files) {
     updateAIImportContinueButton();
 }
 
+
+/* =========================================================
+   AI MENU IMPORT - REVIEW SCREEN RENDERER
+   Displays the exact response returned by n8n.
+   No Airtable writes or live menu changes.
+   ========================================================= */
+
+function renderAIImportReview(data) {
+
+    const summaryEl = $("aiImportReviewSummary");
+    const warningsEl = $("aiImportReviewWarnings");
+    const itemsEl = $("aiImportReviewItems");
+    const errorEl = $("aiImportReviewError");
+    const approveButton = $("aiImportApproveButton");
+
+    if (!summaryEl || !itemsEl) {
+        throw new Error("AI Import Review modal elements are missing.");
+    }
+
+    const review = data?.review || {};
+    const summary = review.summary || {};
+    const items = Array.isArray(review.items)
+        ? review.items
+        : [];
+
+    const currency = esc(data.currency || "");
+
+    const formatNumber = value =>
+        Number(value || 0).toLocaleString();
+
+    const stats = [
+        {
+            label: "Total Items",
+            value: summary.totalItems
+        },
+        {
+            label: "New Items",
+            value: summary.newItems
+        },
+        {
+            label: "Existing Matches",
+            value: summary.exactMatches
+        },
+        {
+            label: "Category Conflicts",
+            value: summary.categoryConflicts
+        },
+        {
+            label: "Selected Branches",
+            value: summary.selectedBranches
+        },
+        {
+            label: "New Branch Placements",
+            value: summary.newBranchPlacements
+        },
+        {
+            label: "Existing Placements",
+            value: summary.existingBranchPlacements
+        },
+        {
+            label: "Multiple Matches",
+            value:
+                Number(summary.multipleMasterMatches || 0) +
+                Number(summary.multipleBranchMatches || 0)
+        }
+    ];
+
+    summaryEl.innerHTML = stats.map(stat => `
+        <div class="ai-import-review-stat">
+            <span>${esc(stat.label)}</span>
+            <strong>${formatNumber(stat.value)}</strong>
+        </div>
+    `).join("");
+
+    // Warnings returned by the n8n workflow
+    const warnings = Array.isArray(data.warnings)
+        ? data.warnings
+        : [];
+
+    if (warningsEl) {
+
+        if (warnings.length) {
+
+            warningsEl.innerHTML = `
+                <strong>Items requiring attention</strong>
+                <ul>
+                    ${warnings.map(warning => `
+                        <li>${esc(warning)}</li>
+                    `).join("")}
+                </ul>
+            `;
+
+            warningsEl.hidden = false;
+
+        } else {
+
+            warningsEl.innerHTML = "";
+            warningsEl.hidden = true;
+
+        }
+    }
+
+    if (errorEl) {
+        errorEl.textContent = "";
+        errorEl.hidden = true;
+    }
+
+    if (!items.length) {
+
+        itemsEl.innerHTML = `
+            <div class="ai-import-review-empty">
+                No menu items were returned for review.
+            </div>
+        `;
+
+    } else {
+
+        itemsEl.innerHTML = items.map((item, index) => {
+
+            const itemName = esc(item.itemName || "Unnamed item");
+            const category = esc(item.categoryName || "Uncategorized");
+            const description = esc(item.description || "");
+            const itemDecisionKey = `item::${index}`;
+
+            const itemDecision =
+                aiImportState.reviewDecisions[itemDecisionKey]?.decision ||
+                "IMPORT";
+
+            // Display AI-extracted variants, when available.
+            const variants = Array.isArray(item.variants)
+                ? item.variants
+                : [];
+
+            const variantsHtml = variants.length
+                ? `
+        <div class="ai-import-review-detail">
+            <span>Variants</span>
+            <strong>
+                ${variants.map(variant => {
+                    if (typeof variant === "string") {
+                        return esc(variant);
+                    }
+
+                    if (variant && typeof variant === "object") {
+                        const name =
+                            variant.name ||
+                            variant.variantName ||
+                            variant.size ||
+                            "";
+
+                        const variantPrice =
+                            variant.price !== undefined &&
+                                variant.price !== null &&
+                                variant.price !== ""
+                                ? ` — ${currency} ${esc(variant.price)}`
+                                : "";
+
+                        return name
+                            ? `${esc(name)}${variantPrice}`
+                            : esc(JSON.stringify(variant));
+                    }
+
+                    return esc(String(variant));
+                }).join(", ")}
+            </strong>
+        </div>
+    `
+                : "";
+
+            // Display warnings attached to this individual item.
+            const itemWarnings = Array.isArray(item.warnings)
+                ? item.warnings
+                : [];
+
+            const itemWarningsHtml = itemWarnings.length
+                ? `
+        <div class="ai-import-review-warnings">
+            <strong>Item requires attention</strong>
+            <ul>
+                ${itemWarnings.map(warning => {
+                    const message =
+                        typeof warning === "string"
+                            ? warning
+                            : warning?.message ||
+                            warning?.reason ||
+                            JSON.stringify(warning);
+
+                    return `<li>${esc(message)}</li>`;
+                }).join("")}
+            </ul>
+        </div>
+    `
+                : "";
+
+            const price =
+                item.price === null ||
+                    item.price === undefined ||
+                    item.price === ""
+                    ? "Price not detected"
+                    : `${currency} ${esc(item.price)}`;
+
+            const duplicateStatus = item.duplicateStatus || "NEW_ITEM";
+
+            let statusClass = "new";
+            let statusLabel = "New Item";
+
+            if (duplicateStatus === "EXACT_MATCH") {
+                statusClass = "match";
+                statusLabel = "Existing Match";
+            } else if (
+                duplicateStatus === "NAME_MATCH_CATEGORY_DIFFERENT"
+            ) {
+                statusClass = "warning";
+                statusLabel = "Category Conflict";
+            } else if (duplicateStatus === "MULTIPLE_MATCHES") {
+                statusClass = "warning";
+                statusLabel = "Multiple Matches";
+            }
+
+            const matchedItem = item.matchedExistingItem;
+
+            const matchDetails = matchedItem
+                ? `
+                    <div class="ai-import-review-detail">
+                        <span>Existing menu item</span>
+                        <strong>
+                            ${esc(matchedItem.itemName || "")}
+                        </strong>
+                    </div>
+                    <div class="ai-import-review-detail">
+                        <span>Existing category</span>
+                        <strong>
+                            ${esc(matchedItem.categoryName || "")}
+                        </strong>
+                    </div>
+                    <div class="ai-import-review-detail">
+                        <span>Existing default price</span>
+                        <strong>
+                            ${matchedItem.defaultPrice == null
+                    ? "Not set"
+                    : `${currency} ${esc(matchedItem.defaultPrice)}`}
+                        </strong>
+                    </div>
+                `
+                : "";
+
+            const branchStatuses = item.branchStatus || {};
+
+            const branchDetails = Object.entries(branchStatuses)
+                .map(([branchId, branchInfo]) => {
+
+                    const branch = aiImportBranchState.branches.find(
+                        entry =>
+                            String(entry.branchId || "") ===
+                            String(branchId)
+                    );
+
+                    const branchName =
+                        branch?.branchName || branchId;
+
+                    const status = branchInfo?.status || "UNKNOWN";
+
+                    const existingRecords =
+                        Array.isArray(branchInfo?.existingRecords)
+                            ? branchInfo.existingRecords
+                            : [];
+
+                    let defaultDecision = "RESOLVE_REQUIRED";
+                    let options = "";
+                    let statusLabel = "Status unavailable";
+
+                    if (status === "NEW_IN_BRANCH") {
+
+                        defaultDecision = "ADD";
+
+                        statusLabel = "New placement";
+
+                        options = `
+                <option value="ADD">Add to branch</option>
+                <option value="SKIP">Skip this branch</option>
+            `;
+
+                    } else if (status === "EXISTS_IN_BRANCH") {
+
+                        defaultDecision = "KEEP_EXISTING";
+
+                        statusLabel = "Already exists";
+
+                        options = `
+    <option value="KEEP_EXISTING">
+        Keep Existing — No Changes
+    </option>
+    <option value="UPDATE_EXISTING">
+        Update Existing Placement
+    </option>
+    <option value="SKIP">
+        Skip this branch
+    </option>
+`;
+
+                    } else if (status === "MULTIPLE_EXISTING_RECORDS") {
+
+                        statusLabel = "Multiple existing records";
+
+                    }
+
+                    const decisionKey =
+                        `${index}::${branchId}`;
+
+                    const savedDecision =
+                        aiImportState.reviewDecisions[decisionKey] || {};
+
+                    const selectedDecision =
+                        savedDecision.decision || defaultDecision;
+
+                    if (options) {
+                        options = options.replace(
+                            `value="${selectedDecision}"`,
+                            `value="${selectedDecision}" selected`
+                        );
+                    }
+
+                    const existingPrice =
+                        existingRecords.length
+                            ? existingRecords[0].price
+                            : null;
+
+                    const proposedPrice =
+                        savedDecision.price !== undefined
+                            ? savedDecision.price
+                            : item.price ?? "";
+
+                    const canEditPrice =
+                        selectedDecision === "ADD" ||
+                        selectedDecision === "UPDATE_EXISTING";
+
+                    return `
+            <div class="ai-import-review-detail">
+
+                <span>${esc(branchName)}</span>
+
+                <strong>${esc(statusLabel)}</strong>
+
+                ${status !== "MULTIPLE_EXISTING_RECORDS" ? `
+                    <label>
+                        Import decision
+                        <select
+                            class="ai-import-placement-decision"
+                            data-ai-placement-decision
+                            data-review-index="${index}"
+                            data-branch-id="${esc(branchId)}">
+
+                            ${options}
+                        </select>
+                    </label>
+                ` : `
+                    <p>
+                        Manual resolution required before approval.
+                    </p>
+                `}
+
+                ${existingPrice !== null ? `
+                    <div>
+                        Existing price:
+                        <strong>${currency} ${esc(existingPrice)}</strong>
+                    </div>
+                ` : ""}
+
+                <label>
+                    ${selectedDecision === "UPDATE_EXISTING"
+                            ? "Updated branch price"
+                            : "Proposed branch price"}
+
+                    <input
+                        type="number"
+                        class="ai-import-placement-price"
+                        data-ai-placement-price
+                        data-review-index="${index}"
+                        data-branch-id="${esc(branchId)}"
+                        min="0"
+                        step="0.01"
+                        value="${esc(proposedPrice)}"
+                        ${canEditPrice ? "" : "disabled"}>
+                </label>
+
+            </div>
+        `;
+
+                }).join("");
+
+            return `
+                <article class="ai-import-review-item"
+                         data-review-index="${index}">
+
+                    
+<div class="ai-import-review-item-header">
+
+    <div>
+        <strong>${itemName}</strong>
+        <span>${category}</span>
+    </div>
+
+    <span class="ai-import-review-status ${statusClass}">
+        ${statusLabel}
+    </span>
+
+</div>
+
+<div class="ai-import-review-detail">
+    <label>
+        Import decision
+
+        <select
+            data-ai-item-decision
+            data-review-index="${index}">
+
+            <option value="IMPORT"
+                ${itemDecision === "IMPORT" ? "selected" : ""}>
+                Import this item
+            </option>
+
+            <option value="SKIP"
+                ${itemDecision === "SKIP" ? "selected" : ""}>
+                Skip this item
+            </option>
+
+        </select>
+    </label>
+</div>
+
+
+                    <div class="ai-import-review-item-details">
+
+                        <div class="ai-import-review-detail">
+                            <span>Extracted price</span>
+                            <strong>${price}</strong>
+                        </div>
+
+                        ${description ? `
+    <div class="ai-import-review-detail">
+        <span>Description</span>
+        <strong>${description}</strong>
+    </div>
+` : ""}
+
+${variantsHtml}
+
+${matchDetails}
+
+${itemWarningsHtml}
+
+                    </div>
+
+                    ${branchDetails ? `
+                        <div class="ai-import-review-branch-details">
+                            <span class="section-eyebrow">
+                                BRANCH PLACEMENTS
+                            </span>
+                            ${branchDetails}
+                        </div>
+                    ` : ""}
+
+                </article>
+            `;
+
+        }).join("");
+
+        // Keep review decisions updated and recalculate approval eligibility.
+        itemsEl.onchange = event => {
+
+            const target = event.target;
+
+            if (
+                !target.matches(
+                    "[data-ai-item-decision], [data-ai-placement-decision], [data-ai-placement-price]"
+                )
+            ) {
+                return;
+            }
+
+            const reviewIndex = target.dataset.reviewIndex;
+
+            // Overall item Import / Skip decision.
+            if (target.matches("[data-ai-item-decision]")) {
+
+                const itemDecisionKey = `item::${reviewIndex}`;
+
+                aiImportState.reviewDecisions[itemDecisionKey] = {
+                    decision: target.value
+                };
+
+            } else {
+
+                const branchId = target.dataset.branchId;
+
+                if (
+                    reviewIndex === undefined ||
+                    !branchId
+                ) {
+                    return;
+                }
+
+                const decisionKey = `${reviewIndex}::${branchId}`;
+
+                const current =
+                    aiImportState.reviewDecisions[decisionKey] || {};
+
+                if (target.matches("[data-ai-placement-decision]")) {
+
+                    current.decision = target.value;
+
+                    aiImportState.reviewDecisions[decisionKey] = current;
+
+                } else {
+
+                    current.price = target.value;
+
+                    aiImportState.reviewDecisions[decisionKey] = current;
+
+                }
+
+            }
+
+            // Re-render validation and approval eligibility.
+            renderAIImportReview(
+                aiImportState.preview || data
+            );
+
+        };
+
+    }
+
+
+    // Validate the AI Import review before approval.
+    const reviewValidation = {
+        valid: true,
+        errors: []
+    };
+
+    items.forEach((item, index) => {
+
+        const itemDecisionKey = `item::${index}`;
+
+        const itemDecision =
+            aiImportState.reviewDecisions[itemDecisionKey]?.decision ||
+            "IMPORT";
+
+        // Skipped items do not require further validation.
+        if (itemDecision === "SKIP") {
+            return;
+        }
+
+        if (!String(item.itemName || "").trim()) {
+            reviewValidation.errors.push(
+                `Item ${index + 1}: Item name is missing.`
+            );
+        }
+
+        if (!String(item.categoryName || "").trim()) {
+            reviewValidation.errors.push(
+                `Item ${index + 1}: Category is missing.`
+            );
+        }
+
+        const branchStatuses = item.branchStatus || {};
+
+        // A price is required only when at least one branch
+        // will receive a new or updated placement.
+        const requiresPrice = Object.entries(branchStatuses).some(
+            ([branchId, branchInfo]) => {
+
+                const decisionKey = `${index}::${branchId}`;
+
+                const decision =
+                    aiImportState.reviewDecisions[decisionKey]?.decision ||
+                    (
+                        branchInfo?.status === "NEW_IN_BRANCH"
+                            ? "ADD"
+                            : branchInfo?.status === "EXISTS_IN_BRANCH"
+                                ? "KEEP_EXISTING"
+                                : "RESOLVE_REQUIRED"
+                    );
+
+                return (
+                    decision === "ADD" ||
+                    decision === "UPDATE_EXISTING"
+                );
+            }
+        );
+
+        if (
+            requiresPrice &&
+            (
+                item.price === null ||
+                item.price === undefined ||
+                item.price === "" ||
+                !Number.isFinite(Number(item.price)) ||
+                Number(item.price) < 0
+            )
+        ) {
+            reviewValidation.errors.push(
+                `Item ${index + 1}: A valid price is required.`
+            );
+        }
+
+        Object.entries(branchStatuses).forEach(([branchId, branchInfo]) => {
+
+            const decisionKey = `${index}::${branchId}`;
+
+            const decision =
+                aiImportState.reviewDecisions[decisionKey]?.decision ||
+                (
+                    branchInfo?.status === "NEW_IN_BRANCH"
+                        ? "ADD"
+                        : branchInfo?.status === "EXISTS_IN_BRANCH"
+                            ? "KEEP_EXISTING"
+                            : "RESOLVE_REQUIRED"
+                );
+
+            if (branchInfo?.status === "MULTIPLE_EXISTING_RECORDS") {
+                reviewValidation.errors.push(
+                    `Item ${index + 1}: Multiple existing records require manual resolution.`
+                );
+                return;
+            }
+
+            const allowedDecisions =
+                branchInfo?.status === "NEW_IN_BRANCH"
+                    ? ["ADD", "SKIP"]
+                    : branchInfo?.status === "EXISTS_IN_BRANCH"
+                        ? ["KEEP_EXISTING", "UPDATE_EXISTING", "SKIP"]
+                        : [];
+
+            if (!allowedDecisions.includes(decision)) {
+                reviewValidation.errors.push(
+                    `Item ${index + 1}: Branch ${branchId} requires manual resolution.`
+                );
+                return;
+            }
+
+            if (
+                decision === "ADD" ||
+                decision === "UPDATE_EXISTING"
+            ) {
+
+                const savedPrice =
+                    aiImportState.reviewDecisions[decisionKey]?.price;
+
+                const price =
+                    savedPrice !== undefined
+                        ? savedPrice
+                        : item.price;
+
+                if (
+                    price === "" ||
+                    price === null ||
+                    price === undefined ||
+                    !Number.isFinite(Number(price)) ||
+                    Number(price) < 0
+                ) {
+                    reviewValidation.errors.push(
+                        `Item ${index + 1}: Invalid price for branch ${branchId}.`
+                    );
+                }
+            }
+
+        });
+
+    });
+
+    reviewValidation.valid =
+        reviewValidation.errors.length === 0;
+
+    // Enable approval only when both server and client validation pass.
+    const canApprove =
+        data?.canApprove === true &&
+        Boolean(data?.importJobId) &&
+        items.length > 0 &&
+        reviewValidation.valid &&
+        Boolean(sessionToken()) &&
+        !aiImportState.submitting;
+
+    if (approveButton) {
+        approveButton.disabled = !canApprove;
+
+        approveButton.title = canApprove
+            ? "Approve the reviewed menu import."
+            : reviewValidation.errors.length
+                ? reviewValidation.errors.join("\n")
+                : "This import is not currently eligible for approval.";
+    }
+
+
+}
+
+async function approveAIImport() {
+
+    const button = $("aiImportApproveButton");
+    const error = $("aiImportReviewError");
+
+    if (aiImportState.submitting) return;
+
+    const preview = aiImportState.preview;
+
+    if (!preview?.importJobId) {
+        if (error) {
+            error.textContent = "Import job information is missing. Please start the import again.";
+            error.hidden = false;
+        }
+        return;
+    }
+
+    if (!sessionToken()) {
+        if (error) {
+            error.textContent = "Your session has expired. Please sign in again.";
+            error.hidden = false;
+        }
+        return;
+    }
+
+    const reviewDecisions = aiImportState.reviewDecisions || {};
+
+    aiImportState.submitting = true;
+
+    if (button) {
+        button.disabled = true;
+        button.textContent = "Approving Import...";
+    }
+
+    if (error) {
+        error.hidden = true;
+        error.textContent = "";
+    }
+
+    try {
+
+        const response = await fetch(AI_APPROVAL_WEBHOOK, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                sessionToken: sessionToken(),
+                importJobId: preview.importJobId,
+                reviewDecisions
+            })
+        });
+
+        let data = {};
+
+        try {
+            data = await response.json();
+        } catch {
+            throw new Error("The approval service returned an invalid response.");
+        }
+
+        if (!response.ok || data.success !== true ||
+            data.code !== "AI_MENU_IMPORT_APPROVED") {
+            throw new Error(
+                data.message || "Unable to approve the menu import."
+            );
+        }
+
+        closeAIImportReviewModal();
+
+        aiImportState.preview = null;
+        aiImportState.reviewDecisions = {};
+
+        showPageMessage(
+            `Menu import approved. ${Number(data.summary?.added || 0)} added, ${Number(data.summary?.updated || 0)} updated, ${Number(data.summary?.kept || 0)} kept, and ${Number(data.summary?.skipped || 0)} skipped.`,
+            "success"
+        );
+
+        // Refresh the existing menu using its existing loader.
+        await loadMenu();
+
+    } catch (err) {
+
+        if (error) {
+            error.textContent =
+                err.message || "Unable to approve the menu import.";
+            error.hidden = false;
+        }
+
+    } finally {
+
+        aiImportState.submitting = false;
+
+        if (button) {
+            button.textContent = "Approve Import →";
+        }
+
+        const errorEl = $("aiImportReviewError");
+
+        // Preserve any approval error before refreshing the review.
+        const approvalErrorMessage =
+            errorEl && !errorEl.hidden
+                ? errorEl.textContent
+                : "";
+
+        if (
+            typeof renderAIImportReview === "function" &&
+            aiImportState.preview
+        ) {
+            renderAIImportReview(aiImportState.preview);
+        }
+
+        // Restore the error after the review has been refreshed.
+        if (approvalErrorMessage && errorEl) {
+            errorEl.textContent = approvalErrorMessage;
+            errorEl.hidden = false;
+        }
+    }
+}
+
+function openAIImportReviewModal(data) {
+
+    const modal = $("aiImportReviewModal");
+
+    if (!modal) {
+        throw new Error("AI Import Review modal was not found.");
+    }
+
+    renderAIImportReview(data);
+
+    modal.hidden = false;
+    document.body.classList.add("modal-open");
+
+}
+
+
+function closeAIImportReviewModal() {
+
+    const modal = $("aiImportReviewModal");
+
+    if (modal) {
+        modal.hidden = true;
+    }
+
+    if (
+        $("menuItemModal")?.hidden &&
+        $("confirmModal")?.hidden &&
+        $("aiMenuImportModal")?.hidden
+    ) {
+        document.body.classList.remove("modal-open");
+    }
+
+}
+
+/* =========================================================
+   AI MENU IMPORT - SUBMIT EXTRACTION REQUEST
+   Uses its own endpoint and multipart FormData.
+   Does not modify the live Menu records.
+   ========================================================= */
+
+async function startAIImport() {
+
+    const button = $("aiImportContinueButton");
+    const error = $("aiImportError");
+
+    if (aiImportState.submitting) {
+        return;
+    }
+
+    if (!sessionToken()) {
+        if (error) {
+            error.textContent =
+                "Your session has expired. Please sign in again.";
+            error.hidden = false;
+        }
+        return;
+    }
+
+    if (!aiImportBranchState.loaded ||
+        aiImportBranchState.selectedBranchIds.length === 0) {
+        if (error) {
+            error.textContent =
+                "Please select at least one authorized branch.";
+            error.hidden = false;
+        }
+        return;
+    }
+
+    const formData = new FormData();
+
+    formData.append("sessionToken", sessionToken());
+    formData.append("action", "startImport");
+    formData.append("source", aiImportState.source);
+
+    formData.append(
+        "branchIds",
+        JSON.stringify(aiImportBranchState.selectedBranchIds)
+    );
+
+    if (aiImportState.source === "website") {
+
+        const websiteUrl =
+            $("aiImportWebsiteURL").value.trim();
+
+        if (!websiteUrl) {
+            if (error) {
+                error.textContent =
+                    "Please enter a website URL.";
+                error.hidden = false;
+            }
+            return;
+        }
+
+        formData.append("websiteUrl", websiteUrl);
+
+    } else {
+
+        if (!aiImportState.files.length) {
+            if (error) {
+                error.textContent =
+                    "Please select at least one file.";
+                error.hidden = false;
+            }
+            return;
+        }
+
+        aiImportState.files.forEach((file, index) => {
+            formData.append(
+                `upload_${index + 1}`,
+                file,
+                file.name
+            );
+        });
+    }
+
+    aiImportState.submitting = true;
+
+    if (button) {
+        button.disabled = true;
+        button.textContent = "Analyzing Menu...";
+    }
+
+    if (error) {
+        error.hidden = true;
+        error.textContent = "";
+    }
+
+    try {
+
+        const response = await fetch(
+            AI_IMPORT_WEBHOOK,
+            {
+                method: "POST",
+                body: formData
+            }
+        );
+
+        let data = {};
+
+        try {
+            data = await response.json();
+        } catch {
+            throw new Error(
+                "The AI Import service returned an invalid response."
+            );
+        }
+
+        if (!response.ok || data.success !== true) {
+            throw new Error(
+                data.message ||
+                "AI menu extraction failed."
+            );
+        }
+
+        if (data.code !== "AI_MENU_IMPORT_REVIEW_READY") {
+            throw new Error(
+                data.message ||
+                "The AI service did not return a valid menu review."
+            );
+        }
+
+        // Keep the complete review response in memory.
+        aiImportState.preview = data;
+
+        const totalItems =
+            Number(data.review?.summary?.totalItems || 0);
+
+        // Close the upload modal and display the review modal.
+        closeAIImportModal();
+
+        openAIImportReviewModal(data);
+
+        showPageMessage(
+            `AI analysis completed. ${totalItems} menu items are ready for review. Your live menu has not been changed.`,
+            "success"
+        );
+
+    } catch (err) {
+
+        if (error) {
+            error.textContent =
+                err.message || "Unable to process the menu import.";
+            error.hidden = false;
+        }
+
+    } finally {
+
+        aiImportState.submitting = false;
+
+        if (button) {
+            button.textContent = "Continue";
+        }
+
+        updateAIImportContinueButton();
+    }
+}
+
 /* =========================================================
    SETUP
    ========================================================= */
@@ -2627,14 +3662,29 @@ function setup() {
 
 
     $("aiImportContinueButton")
-        ?.addEventListener("click", () => {
+        ?.addEventListener("click", startAIImport);
 
-            showPageMessage(
-                "Your source is ready. AI extraction will be connected in the next step.",
-                "success"
-            );
+    /* -----------------------------------------------------
+   AI MENU IMPORT REVIEW MODAL CONTROLS
+   ----------------------------------------------------- */
+
+    $("aiImportReviewCloseButton")
+        ?.addEventListener("click", closeAIImportReviewModal);
+
+    $("aiImportReviewCancelButton")
+        ?.addEventListener("click", closeAIImportReviewModal);
+
+    $("aiImportReviewModal")
+        ?.addEventListener("click", event => {
+
+            if (event.target === $("aiImportReviewModal")) {
+                closeAIImportReviewModal();
+            }
 
         });
+
+    $("aiImportApproveButton")
+        ?.addEventListener("click", approveAIImport);
 
     /* -----------------------------------------------------
    MULTI-BRANCH SELECTION CONTROLS
