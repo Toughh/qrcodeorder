@@ -2523,7 +2523,7 @@ function renderAIImportReview(data) {
         ? review.items
         : [];
 
-    const currency = esc(data.currency || "");
+    const currency = esc(state.currency || "AED");
 
     const formatNumber = value =>
         Number(value || 0).toLocaleString();
@@ -2867,21 +2867,21 @@ function renderAIImportReview(data) {
                 ` : ""}
 
                 <label>
-                    ${selectedDecision === "UPDATE_EXISTING"
-                            ? "Updated branch price"
-                            : "Proposed branch price"}
+    ${selectedDecision === "UPDATE_EXISTING"
+                            ? `Updated branch price (${currency})`
+                            : `Proposed branch price (${currency})`}
 
-                    <input
-                        type="number"
-                        class="ai-import-placement-price"
-                        data-ai-placement-price
-                        data-review-index="${index}"
-                        data-branch-id="${esc(branchId)}"
-                        min="0"
-                        step="0.01"
-                        value="${esc(proposedPrice)}"
-                        ${canEditPrice ? "" : "disabled"}>
-                </label>
+    <input
+        type="number"
+        class="ai-import-placement-price"
+        data-ai-placement-price
+        data-review-index="${index}"
+        data-branch-id="${esc(branchId)}"
+        min="0"
+        step="0.01"
+        value="${esc(proposedPrice)}"
+        ${canEditPrice ? "" : "disabled"}>
+</label>
 
             </div>
         `;
